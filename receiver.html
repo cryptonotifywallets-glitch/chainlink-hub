@@ -1,0 +1,980 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Payment Request</title>
+
+  <!-- ===== PWA / Add to Home Screen ===== -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0a0e1a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Payment Request">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <!-- QR Code library -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg-primary: #0a0e1a;
+      --bg-secondary: #111729;
+      --bg-card: #161d33;
+      --bg-card-hover: #1a2240;
+      --bg-input: #0d1426;
+      --border: #243056;
+      --border-hover: #3a4a7a;
+      --text-primary: #e8edf7;
+      --text-secondary: #8a96b8;
+      --text-muted: #5a6585;
+      --accent-blue: #4f8cff;
+      --accent-purple: #9d6bff;
+      --accent-green: #2ee6a6;
+      --accent-pink: #ff5ca8;
+      --accent-orange: #ff9d3d;
+      --accent-red: #ff5c5c;
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 18px;
+      --radius-xl: 24px;
+      --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+      --accent: #4f8cff;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: var(--font);
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      line-height: 1.6;
+      min-height: 100vh;
+      position: relative;
+      overflow-x: hidden;
+    }
+    body::before {
+      content: '';
+      position: fixed;
+      top: -50%; left: -50%;
+      width: 200%; height: 200%;
+      background:
+        radial-gradient(circle at 20% 30%, rgba(79,140,255,0.10) 0%, transparent 40%),
+        radial-gradient(circle at 80% 70%, rgba(157,107,255,0.10) 0%, transparent 40%);
+      z-index: -1;
+      animation: bgShift 20s ease-in-out infinite alternate;
+    }
+    @keyframes bgShift {
+      0% { transform: translate(0,0); }
+      100% { transform: translate(-5%,-5%); }
+    }
+    .receiver-wrap {
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 40px 24px 80px;
+    }
+    .receiver-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      padding: 40px;
+      box-shadow: 0 16px 48px rgba(0,0,0,0.5);
+      position: relative;
+      overflow: hidden;
+    }
+    .receiver-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 4px;
+      background: var(--accent);
+    }
+    .rc-logo {
+      width: 56px; height: 56px;
+      border-radius: 14px;
+      object-fit: cover;
+      margin-bottom: 20px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+    }
+    .rc-logo-placeholder {
+      width: 56px; height: 56px;
+      border-radius: 14px;
+      margin-bottom: 20px;
+      background: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      font-weight: 800;
+      color: #fff;
+    }
+    .rc-title {
+      font-size: 28px;
+      font-weight: 800;
+      margin-bottom: 8px;
+      line-height: 1.3;
+    }
+    .rc-desc {
+      color: var(--text-secondary);
+      font-size: 15px;
+      margin-bottom: 32px;
+    }
+
+    /* Payment Summary Box */
+    .pay-summary {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 20px;
+      margin-bottom: 28px;
+    }
+    .pay-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0;
+    }
+    .pay-row + .pay-row { border-top: 1px solid var(--border); }
+    .pay-label {
+      color: var(--text-secondary);
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      font-weight: 600;
+    }
+    .pay-value {
+      font-weight: 600;
+      font-size: 15px;
+      font-family: var(--font-mono);
+    }
+    .pay-amount-big {
+      font-size: 32px;
+      font-weight: 800;
+      font-family: var(--font);
+    }
+    .pay-amount-big .cur { font-size: 18px; color: var(--text-secondary); }
+
+    /* Form Fields */
+    .form-section-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin: 28px 0 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .form-group { margin-bottom: 18px; }
+    .form-label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+    }
+    .form-label .req { color: var(--accent-red); margin-left: 2px; }
+    .form-input, .form-select, .form-textarea {
+      width: 100%;
+      padding: 12px 14px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text-primary);
+      font-family: var(--font);
+      font-size: 15px;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      outline: none;
+    }
+    .form-input:focus, .form-select:focus, .form-textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+    }
+    .form-textarea { resize: vertical; min-height: 80px; }
+    .form-input::placeholder { color: var(--text-muted); }
+    .form-error {
+      color: var(--accent-red);
+      font-size: 12px;
+      margin-top: 4px;
+      display: none;
+    }
+    .form-error.show { display: block; }
+    .form-input.error { border-color: var(--accent-red); }
+
+    /* Checkbox / radio styling */
+    .check-group { display: flex; flex-direction: column; gap: 10px; }
+    .check-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: border-color 0.2s;
+    }
+    .check-item:hover { border-color: var(--border-hover); }
+    .check-item input { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+    .check-item label { cursor: pointer; font-size: 15px; }
+
+    /* Submit Button */
+    .btn-submit {
+      width: 100%;
+      padding: 16px;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: var(--radius-md);
+      font-family: var(--font);
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.15s, opacity 0.2s;
+      margin-top: 8px;
+    }
+    .btn-submit:hover { transform: translateY(-1px); }
+    .btn-submit:active { transform: translateY(0); }
+    .btn-submit:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+    /* Success State */
+    .success-state {
+      text-align: center;
+      padding: 40px 20px;
+    }
+    .success-icon {
+      width: 72px; height: 72px;
+      border-radius: 50%;
+      background: rgba(46,230,166,0.15);
+      border: 2px solid var(--accent-green);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 36px;
+      margin: 0 auto 20px;
+      animation: popIn 0.4s ease;
+    }
+    @keyframes popIn {
+      0% { transform: scale(0); }
+      70% { transform: scale(1.15); }
+      100% { transform: scale(1); }
+    }
+    .success-title { font-size: 24px; font-weight: 800; margin-bottom: 8px; }
+    .success-msg { color: var(--text-secondary); margin-bottom: 28px; }
+
+    /* Wallet Payment Section (after form submit or if no form) */
+    .wallet-section {
+      margin-top: 28px;
+      padding-top: 28px;
+      border-top: 1px solid var(--border);
+    }
+    .qr-box {
+      background: #fff;
+      padding: 20px;
+      border-radius: var(--radius-md);
+      display: inline-block;
+      margin: 16px 0;
+    }
+    .qr-box img, .qr-box canvas { display: block; }
+    .wallet-link-box {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      word-break: break-all;
+      margin-bottom: 16px;
+      color: var(--text-secondary);
+    }
+    .btn-pay {
+      display: block;
+      width: 100%;
+      padding: 16px;
+      background: linear-gradient(135deg, #2ee6a6, #3dd6ff);
+      color: #00251a;
+      border: none;
+      border-radius: var(--radius-md);
+      font-family: var(--font);
+      font-size: 16px;
+      font-weight: 800;
+      cursor: pointer;
+      text-decoration: none;
+      text-align: center;
+      transition: transform 0.15s;
+    }
+    .btn-pay:hover { transform: translateY(-1px); }
+
+    /* Error State (invalid link) */
+    .error-state {
+      text-align: center;
+      padding: 60px 20px;
+    }
+    .error-state .icon { font-size: 56px; margin-bottom: 16px; }
+    .error-state h2 { font-size: 22px; margin-bottom: 8px; }
+    .error-state p { color: var(--text-secondary); }
+
+    /* Loading */
+    .loading { text-align: center; padding: 60px; color: var(--text-secondary); }
+    .spinner {
+      width: 40px; height: 40px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 16px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .rc-footer {
+      text-align: center;
+      margin-top: 24px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .rc-footer a { color: var(--accent); text-decoration: none; }
+    .field-hint { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+    @media (max-width: 600px) {
+      .receiver-card { padding: 24px; }
+      .rc-title { font-size: 22px; }
+      .pay-amount-big { font-size: 26px; }
+    }
+  </style>
+<script src="https://sites.super.myninja.ai/_assets/ninja-daytona-script.js"></script>
+</head>
+<body>
+  <div class="receiver-wrap">
+    <div class="receiver-card" id="receiverCard">
+      <div class="loading" id="loadingState">
+        <div class="spinner"></div>
+        Loading payment request…
+      </div>
+    </div>
+    <div class="rc-footer">
+      Powered by <a href="index.html">ChainLink Hub</a>
+    </div>
+  </div>
+
+  <script>
+    /* ============================================================
+       Receiver Landing Page Logic
+       Decodes the smart link config from URL hash, renders the
+       form + wallet payment, and handles submission.
+       ============================================================ */
+
+    // ---- Decode config from URL hash ----
+    function decodeConfig() {
+      const hash = window.location.hash.replace(/^#/, '');
+      if (!hash) return null;
+      try {
+        // config is base64url encoded JSON
+        const b64 = hash.replace(/-/g, '+').replace(/_/g, '/');
+        const json = atob(b64);
+        return JSON.parse(json);
+      } catch (e) {
+        console.error('Failed to decode config:', e);
+        return null;
+      }
+    }
+
+    // ---- Determine base URL for generating wallet links ----
+    function getBaseUrl() {
+      // Remove hash and any receiver.html reference
+      let base = window.location.href.split('#')[0];
+      base = base.replace(/receiver\.html.*$/, '');
+      return base;
+    }
+
+    // ---- Generate the actual wallet deep link from payment config ----
+    // (Mirrors the logic in app.js but standalone for the receiver page)
+    function genWalletLink(pay) {
+      if (!pay || !pay.scheme) return '';
+      const scheme = pay.scheme;
+      const addr = pay.address || '';
+      const amount = pay.amount || '';
+      const label = pay.label || '';
+      const message = pay.message || '';
+      const chainId = pay.chainId;
+      const token = pay.token; // {symbol, address, decimals} or null for native
+      const params = [];
+
+      if (scheme === 'ethereum') {
+        let url = 'ethereum:';
+        if (token && token.address) {
+          // ERC-20 transfer
+          url += `${addr}@${chainId}/transfer?address=${token.address}`;
+          if (amount) {
+            const wei = toAtomic(amount, token.decimals);
+            url += `&uint256=${wei}`;
+          }
+        } else {
+          url += `${addr}`;
+          if (chainId) url += `@${chainId}`;
+          if (amount) {
+            const wei = toAtomic(amount, pay.nativeDecimals || 18);
+            params.push(`value=${wei}`);
+          }
+        }
+        if (label) params.push(`label=${encodeURIComponent(label)}`);
+        if (message) params.push(`message=${encodeURIComponent(message)}`);
+        const qs = params.join('&');
+        // For ERC-20, params go after existing query; for native, append
+        if (token && token.address) {
+          return qs ? `${url}&${qs}` : url;
+        }
+        return qs ? `${url}?${qs}` : url;
+      }
+
+      if (scheme === 'solana') {
+        params.push(`amount=${amount || ''}`);
+        if (token && token.address) params.push(`spl-token=${token.address}`);
+        if (label) params.push(`label=${encodeURIComponent(label)}`);
+        if (message) params.push(`message=${encodeURIComponent(message)}`);
+        if (pay.memo) params.push(`memo=${encodeURIComponent(pay.memo)}`);
+        return `solana:${addr}?${params.join('&')}`;
+      }
+
+      if (scheme === 'bitcoin') {
+        if (amount) params.push(`amount=${amount}`);
+        if (label) params.push(`label=${encodeURIComponent(label)}`);
+        if (message) params.push(`message=${encodeURIComponent(message)}`);
+        return `bitcoin:${addr}${params.length ? '?' + params.join('&') : ''}`;
+      }
+
+      if (scheme === 'ton') {
+        let url = `ton://transfer/${addr}`;
+        if (amount) params.push(`amount=${toAtomic(amount, 9)}`);
+        if (message) params.push(`text=${encodeURIComponent(message)}`);
+        if (token && token.address) params.push(`jetton=${token.address}`);
+        return `${url}${params.length ? '?' + params.join('&') : ''}`;
+      }
+
+      if (scheme === 'tron') {
+        // TronLink deep link with JSON param
+        const tronParams = {
+          url: `${addr}`,
+          chain: 'Tron',
+          token: token && token.address ? token.address : 'TRX',
+        };
+        if (amount) tronParams.amount = toAtomic(amount, token ? token.decimals : 6);
+        const jsonParam = btoa(JSON.stringify(tronParams));
+        return `tronlinkoutside://pull.activity?param=${jsonParam}`;
+      }
+
+      if (scheme === 'venmo') {
+        params.push(`txn=pay`);
+        params.push(`recipients=${encodeURIComponent(addr)}`);
+        if (amount) params.push(`amount=${amount}`);
+        if (message) params.push(`note=${encodeURIComponent(message)}`);
+        return `venmo://paycharge?${params.join('&')}`;
+      }
+
+      if (scheme === 'cashapp') {
+        let url = `https://cash.app/${addr}`;
+        if (amount) params.push(`amount=${amount}`);
+        if (message) params.push(`note=${encodeURIComponent(message)}`);
+        return `${url}${params.length ? '?' + params.join('&') : ''}`;
+      }
+
+      if (scheme === 'paypal') {
+        let url = `https://www.paypal.com/paypalme/${addr}`;
+        if (amount) params.push(`amount=${amount}`);
+        if (message) params.push(`currencyCode=USD`);
+        return `${url}${params.length ? '?' + params.join('&') : ''}`;
+      }
+
+      return '';
+    }
+
+    // Convert human amount to atomic units (string math, no floating point errors)
+    function toAtomic(amount, decimals) {
+      if (!amount || amount === '') return '';
+      const parts = String(amount).split('.');
+      let whole = parts[0] || '0';
+      let frac = parts[1] || '';
+      if (frac.length > decimals) frac = frac.substring(0, decimals);
+      frac = frac.padEnd(decimals, '0');
+      // Remove leading zeros from whole
+      whole = whole.replace(/^0+/, '') || '0';
+      let result = whole + frac;
+      // Remove leading zeros from combined but keep at least one
+      result = result.replace(/^0+/, '') || '0';
+      return result;
+    }
+
+    // ---- Field type definitions for rendering ----
+    const FIELD_LABELS = {
+      'legal-name': 'Full Legal Name',
+      'first-name': 'First Name',
+      'last-name': 'Last Name',
+      'email': 'Email Address',
+      'phone': 'Mobile Number',
+      'address': 'Street Address',
+      'city': 'City',
+      'state': 'State / Province',
+      'zip': 'Postal / ZIP Code',
+      'country': 'Country',
+      'date': 'Date',
+      'text': 'Text Field',
+      'textarea': 'Long Text',
+      'number': 'Number',
+      'dropdown': 'Select Option',
+      'checkbox': 'Checkbox',
+      'radio': 'Multiple Choice',
+    };
+
+    function renderField(field, index) {
+      const id = `field_${index}`;
+      const req = field.required ? '<span class="req">*</span>' : '';
+      const label = field.label || FIELD_LABELS[field.type] || 'Field';
+      const placeholder = field.placeholder || '';
+      let inputHtml = '';
+      const errId = `${id}_error`;
+
+      switch (field.type) {
+        case 'legal-name':
+        case 'first-name':
+        case 'last-name':
+        case 'text':
+        case 'address':
+        case 'city':
+        case 'state':
+        case 'zip':
+        case 'country':
+          inputHtml = `<input type="text" class="form-input" id="${id}" name="${id}" placeholder="${escAttr(placeholder)}" data-field-index="${index}" oninput="clearError('${errId}')">`;
+          break;
+        case 'email':
+          inputHtml = `<input type="email" class="form-input" id="${id}" name="${id}" placeholder="${escAttr(placeholder || 'you@example.com')}" data-field-index="${index}" oninput="clearError('${errId}')">`;
+          break;
+        case 'phone':
+          inputHtml = `<input type="tel" class="form-input" id="${id}" name="${id}" placeholder="${escAttr(placeholder || '+1 (555) 123-4567')}" data-field-index="${index}" oninput="clearError('${errId}')">`;
+          break;
+        case 'number':
+          inputHtml = `<input type="number" class="form-input" id="${id}" name="${id}" placeholder="${escAttr(placeholder)}" data-field-index="${index}" step="any" oninput="clearError('${errId}')">`;
+          break;
+        case 'date':
+          inputHtml = `<input type="date" class="form-input" id="${id}" name="${id}" data-field-index="${index}" oninput="clearError('${errId}')">`;
+          break;
+        case 'textarea':
+          inputHtml = `<textarea class="form-textarea" id="${id}" name="${id}" placeholder="${escAttr(placeholder)}" data-field-index="${index}" oninput="clearError('${errId}')"></textarea>`;
+          break;
+        case 'dropdown':
+          {
+            const opts = (field.options || ['Option 1', 'Option 2']).map(o =>
+              `<option value="${escAttr(o)}">${escHtml(o)}</option>`
+            ).join('');
+            inputHtml = `<select class="form-select" id="${id}" name="${id}" data-field-index="${index}" onchange="clearError('${errId}')"><option value="">Select…</option>${opts}</select>`;
+          }
+          break;
+        case 'checkbox':
+          {
+            const opts = (field.options || ['I agree to the terms']).map((o, i) =>
+              `<div class="check-item"><input type="checkbox" id="${id}_${i}" name="${id}" value="${escAttr(o)}" data-field-index="${index}"><label for="${id}_${i}">${escHtml(o)}</label></div>`
+            ).join('');
+            inputHtml = `<div class="check-group">${opts}</div>`;
+          }
+          break;
+        case 'radio':
+          {
+            const opts = (field.options || ['Option 1', 'Option 2']).map((o, i) =>
+              `<div class="check-item"><input type="radio" id="${id}_${i}" name="${id}" value="${escAttr(o)}" data-field-index="${index}" onchange="clearError('${errId}')"><label for="${id}_${i}">${escHtml(o)}</label></div>`
+            ).join('');
+            inputHtml = `<div class="check-group">${opts}</div>`;
+          }
+          break;
+        default:
+          inputHtml = `<input type="text" class="form-input" id="${id}" name="${id}" placeholder="${escAttr(placeholder)}" data-field-index="${index}">`;
+      }
+
+      let hintHtml = field.hint ? `<div class="field-hint">${escHtml(field.hint)}</div>` : '';
+
+      return `
+        <div class="form-group">
+          <label class="form-label" for="${id}">${escHtml(label)} ${req}</label>
+          ${inputHtml}
+          <div class="form-error" id="${errId}"></div>
+          ${hintHtml}
+        </div>
+      `;
+    }
+
+    function escHtml(s) {
+      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+    function escAttr(s) {
+      return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    // ---- Main render ----
+    let CONFIG = null;
+    let WALLET_LINK = '';
+
+    function renderReceiver() {
+      CONFIG = decodeConfig();
+      const card = document.getElementById('receiverCard');
+
+      if (!CONFIG) {
+        card.innerHTML = `
+          <div class="error-state">
+            <div class="icon">🔗</div>
+            <h2>Invalid or Missing Link</h2>
+            <p>This payment link is incomplete or has been corrupted.<br>Please request a new link from the sender.</p>
+          </div>
+        `;
+        return;
+      }
+
+      const branding = CONFIG.branding || {};
+      const pay = CONFIG.payment || {};
+      const fields = CONFIG.fields || [];
+      const accent = branding.accentColor || '#4f8cff';
+      document.documentElement.style.setProperty('--accent', accent);
+
+      // Generate wallet link
+      WALLET_LINK = genWalletLink(pay);
+
+      // Build logo
+      let logoHtml = '';
+      if (branding.logoUrl) {
+        logoHtml = `<img src="${escAttr(branding.logoUrl)}" class="rc-logo" alt="logo" onerror="this.style.display='none'">`;
+      } else {
+        const initial = (branding.title || 'P').charAt(0).toUpperCase();
+        logoHtml = `<div class="rc-logo-placeholder">${escHtml(initial)}</div>`;
+      }
+
+      // Build payment summary
+      let paySummaryHtml = '';
+      if (pay.address) {
+        const amountDisplay = pay.amount
+          ? `<span class="pay-amount-big">${escHtml(pay.amount)} <span class="cur">${escHtml(pay.tokenSymbol || pay.native || '')}</span></span>`
+          : '<span class="pay-amount-big" style="font-size:20px;">Flexible amount</span>';
+        paySummaryHtml = `
+          <div class="pay-summary">
+            <div class="pay-row">
+              <span class="pay-label">Amount</span>
+              <span class="pay-value">${amountDisplay}</span>
+            </div>
+            <div class="pay-row">
+              <span class="pay-label">Network</span>
+              <span class="pay-value">${escHtml(pay.chainName || '—')}</span>
+            </div>
+            <div class="pay-row">
+              <span class="pay-label">Token</span>
+              <span class="pay-value">${escHtml(pay.tokenSymbol || pay.native || '—')}</span>
+            </div>
+            <div class="pay-row">
+              <span class="pay-label">Recipient</span>
+              <span class="pay-value" style="font-size:12px;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(pay.address)}</span>
+            </div>
+            ${pay.message ? `<div class="pay-row"><span class="pay-label">Memo</span><span class="pay-value" style="font-size:13px;">${escHtml(pay.message)}</span></div>` : ''}
+          </div>
+        `;
+      }
+
+      // Build form fields
+      let formHtml = '';
+      if (fields.length > 0) {
+        formHtml = `<div class="form-section-title">📋 ${escHtml(branding.formTitle || 'Your Information')}</div>`;
+        formHtml += fields.map((f, i) => renderField(f, i)).join('');
+        formHtml += `
+          <button class="btn-submit" id="submitBtn" onclick="submitForm(event)">
+            ${escHtml(branding.submitButtonText || 'Submit & Proceed to Payment')}
+          </button>
+        `;
+      }
+
+      // Wallet payment section — shown immediately if no form fields, or after submit if form exists
+      const showWalletImmediately = fields.length === 0;
+      let walletHtml = '';
+      if (showWalletImmediately && WALLET_LINK) {
+        walletHtml = renderWalletSection();
+      }
+
+      card.innerHTML = `
+        ${logoHtml}
+        <div class="rc-title">${escHtml(branding.title || 'Payment Request')}</div>
+        <div class="rc-desc">${escHtml(branding.description || 'Please complete the payment request below.')}</div>
+        ${paySummaryHtml}
+        <div id="formArea">${formHtml}</div>
+        <div id="walletArea">${walletHtml}</div>
+      `;
+
+      // If showing wallet immediately, generate QR
+      if (showWalletImmediately && WALLET_LINK) {
+        generateWalletQR();
+      }
+    }
+
+    function renderWalletSection() {
+      return `
+        <div class="wallet-section" id="walletSection">
+          <div class="form-section-title">💳 Pay with Wallet</div>
+          <p style="color:var(--text-secondary);font-size:14px;margin-bottom:12px;">
+            Scan the QR code with your wallet app, or tap the button below to open your wallet directly.
+          </p>
+          <div class="qr-box" id="walletQrBox"></div>
+          <div class="wallet-link-box" id="walletLinkDisplay">${escHtml(WALLET_LINK)}</div>
+          <a href="${escAttr(WALLET_LINK)}" class="btn-pay" id="payBtn">Open Wallet to Pay</a>
+        </div>
+      `;
+    }
+
+    function generateWalletQR() {
+      const box = document.getElementById('walletQrBox');
+      if (box && WALLET_LINK && typeof QRCode !== 'undefined') {
+        box.innerHTML = '';
+        new QRCode(box, {
+          text: WALLET_LINK,
+          width: 220,
+          height: 220,
+          correctLevel: QRCode.CorrectLevel.M,
+        });
+      }
+    }
+
+    // ---- Form submission ----
+    function clearError(errId) {
+      const el = document.getElementById(errId);
+      if (el) el.classList.remove('show');
+      // Also clear input error border
+      const input = el?.previousElementSibling;
+      if (input && input.classList.contains('error')) input.classList.remove('error');
+    }
+
+    function validateField(field, index) {
+      const id = `field_${index}`;
+      const errId = `${id}_error`;
+      const value = getFieldValue(field, index);
+      const errEl = document.getElementById(errId);
+
+      if (field.required && !value) {
+        showFieldError(errId, 'This field is required');
+        return false;
+      }
+
+      // Type-specific validation
+      if (value) {
+        switch (field.type) {
+          case 'email':
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+              showFieldError(errId, 'Please enter a valid email address');
+              return false;
+            }
+            break;
+          case 'phone':
+            if (!/^[\d\s\+\-\(\)]{7,}$/.test(value)) {
+              showFieldError(errId, 'Please enter a valid phone number');
+              return false;
+            }
+            break;
+          case 'legal-name':
+            if (value.trim().length < 2) {
+              showFieldError(errId, 'Please enter your full legal name');
+              return false;
+            }
+            break;
+        }
+      }
+      if (errEl) errEl.classList.remove('show');
+      return true;
+    }
+
+    function showFieldError(errId, msg) {
+      const el = document.getElementById(errId);
+      if (el) {
+        el.textContent = msg;
+        el.classList.add('show');
+      }
+    }
+
+    function getFieldValue(field, index) {
+      const id = `field_${index}`;
+      switch (field.type) {
+        case 'checkbox': {
+          const checkboxes = document.querySelectorAll(`input[name="${id}"]:checked`);
+          return Array.from(checkboxes).map(c => c.value).join(', ');
+        }
+        case 'radio': {
+          const radio = document.querySelector(`input[name="${id}"]:checked`);
+          return radio ? radio.value : '';
+        }
+        default:
+          const el = document.getElementById(id);
+          return el ? el.value.trim() : '';
+      }
+    }
+
+    function collectFormData() {
+      const data = {};
+      const fields = CONFIG.fields || [];
+      fields.forEach((f, i) => {
+        const label = f.label || FIELD_LABELS[f.type] || `Field ${i+1}`;
+        data[label] = getFieldValue(f, i);
+      });
+      return data;
+    }
+
+    async function submitForm(ev) {
+      ev.preventDefault();
+      const fields = CONFIG.fields || [];
+      let allValid = true;
+      fields.forEach((f, i) => {
+        if (!validateField(f, i)) allValid = false;
+      });
+
+      if (!allValid) {
+        // Scroll to first error
+        const firstError = document.querySelector('.form-error.show');
+        if (firstError) firstError.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+
+      const btn = document.getElementById('submitBtn');
+      btn.disabled = true;
+      btn.textContent = 'Submitting…';
+
+      const formData = collectFormData();
+      const submission = {
+        linkId: CONFIG.id || 'unknown',
+        linkTitle: (CONFIG.branding || {}).title || 'Payment Request',
+        submittedAt: new Date().toISOString(),
+        userAgent: navigator.userAgent,
+        referrer: document.referrer,
+        data: formData,
+        payment: CONFIG.payment ? {
+          chain: CONFIG.payment.chainName,
+          token: CONFIG.payment.tokenSymbol || CONFIG.payment.native,
+          amount: CONFIG.payment.amount,
+          address: CONFIG.payment.address,
+        } : null,
+      };
+
+      // Save to localStorage (for dashboard viewing by creator)
+      saveSubmissionLocally(submission);
+
+      // Track which delivery methods succeeded
+      let emailSent = false;
+      let emailService = '';
+
+      // Submit to Web3Forms if access key configured (free, recommended)
+      const web3formsKey = (CONFIG.delivery || {}).web3formsKey;
+      if (web3formsKey) {
+        try {
+          const w3payload = {
+            access_key: web3formsKey,
+            subject: `New submission: ${submission.linkTitle}`,
+            from_name: 'Wallet Link Generator',
+            linkId: submission.linkId,
+            submittedAt: submission.submittedAt,
+          };
+          // Add all form fields to the payload
+          Object.entries(formData).forEach(([k, v]) => { w3payload[k] = v; });
+          if (submission.payment) {
+            w3payload['Payment Network'] = submission.payment.chain || '';
+            w3payload['Payment Amount'] = submission.payment.amount || '';
+            w3payload['Payment Token'] = submission.payment.token || '';
+            w3payload['Payment Address'] = submission.payment.address || '';
+          }
+          const resp = await fetch('https://api.web3forms.com/submit', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: JSON.stringify(w3payload),
+          });
+          if (resp.ok) {
+            const result = await resp.json();
+            if (result.success) {
+              emailSent = true;
+              emailService = 'Web3Forms';
+            }
+          }
+        } catch (e) {
+          console.error('Web3Forms error:', e);
+        }
+      }
+
+      // Also try webhook if configured
+      const webhookUrl = (CONFIG.delivery || {}).webhookUrl;
+      if (webhookUrl) {
+        try {
+          await fetch(webhookUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(submission),
+          });
+        } catch (e) {
+          console.error('Webhook error:', e);
+        }
+      }
+
+      // Show success state
+      const hasEmailService = !!web3formsKey;
+      showSuccessState(hasEmailService, emailSent, emailService);
+    }
+
+    function saveSubmissionLocally(submission) {
+      try {
+        const key = 'smartlink-submissions';
+        const all = JSON.parse(localStorage.getItem(key) || '[]');
+        all.push(submission);
+        localStorage.setItem(key, JSON.stringify(all));
+      } catch (e) {
+        console.error('Failed to save locally:', e);
+      }
+    }
+
+    function showSuccessState(hasEmailService, emailSent, emailService) {
+      const formArea = document.getElementById('formArea');
+      const btn = document.getElementById('submitBtn');
+      if (btn) btn.style.display = 'none';
+
+      // Build a clear status message:
+      // - If an email service was configured AND succeeded → email sent + local saved
+      // - If an email service was configured but failed → local saved, email may be delayed
+      // - If no email service was configured → local saved only (this is perfectly fine)
+      let statusMsg;
+      if (!hasEmailService) {
+        statusMsg = 'Your information has been recorded securely.';
+      } else if (emailSent) {
+        statusMsg = 'Your information has been submitted to the requester.';
+      } else {
+        statusMsg = 'Your information has been recorded. (The email notification may be delayed.)';
+      }
+
+      formArea.innerHTML = `
+        <div class="success-state">
+          <div class="success-icon">✓</div>
+          <div class="success-title">Information Submitted!</div>
+          <div class="success-msg">${escHtml(statusMsg)}</div>
+        </div>
+      `;
+
+      // Now show wallet payment section
+      const walletArea = document.getElementById('walletArea');
+      if (WALLET_LINK) {
+        walletArea.innerHTML = renderWalletSection();
+        generateWalletQR();
+        walletArea.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else if (CONFIG.payment && CONFIG.payment.address) {
+        // No deep link scheme but still show address
+        walletArea.innerHTML = `
+          <div class="wallet-section">
+            <div class="form-section-title">💳 Payment Details</div>
+            <div class="pay-summary">
+              <div class="pay-row"><span class="pay-label">Network</span><span class="pay-value">${escHtml(CONFIG.payment.chainName || '')}</span></div>
+              <div class="pay-row"><span class="pay-label">Address</span><span class="pay-value" style="font-size:12px;word-break:break-all;">${escHtml(CONFIG.payment.address)}</span></div>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    // ---- Init ----
+    window.addEventListener('DOMContentLoaded', renderReceiver);
+  </script>
+</body>
+</html>

@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+  <title>ChainLink Hub — Wallet Links & Transaction Tracker</title>
+  <meta name="description" content="Generate crypto payment links across 15+ chains and track blockchain transactions with live progress and indisputable proof. Installable PWA with biometric login.">
+
+  <!-- ===== PWA / Add to Home Screen ===== -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0a0e1a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ChainLink Hub">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16.png">
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+  <!-- Stylesheets: linkgen base + tracker module overrides + hub shell -->
+  <link rel="stylesheet" href="css/linkgen.css">
+  <link rel="stylesheet" href="css/tracker.css">
+  <link rel="stylesheet" href="css/hub.css">
+
+  <!-- QR Code library for the Wallet Link Generator module (CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<script src="https://sites.super.myninja.ai/_assets/ninja-daytona-script.js"></script>
+</head>
+<body>
+
+  <!-- ============================================================ -->
+  <!-- ==================== LOGIN / AUTH SCREEN ==================== -->
+  <!-- ============================================================ -->
+  <div id="authScreen" class="auth-screen">
+    <div class="auth-card">
+      <div class="auth-logo">
+        <img src="icons/icon-192.png" alt="Logo" width="72" height="72">
+      </div>
+      <h2 class="auth-title">ChainLink Hub</h2>
+      <p class="auth-subtitle" id="authSubtitle">Secure access — log in to continue</p>
+
+      <!-- Login form (shown for existing users) -->
+      <div id="authLoginForm" class="auth-form" style="display:none;">
+        <button class="btn-biometric" id="btnBiometricLogin" onclick="authBiometricLogin()">
+          <span class="bio-icon">🔓</span>
+          <span>Unlock with Biometrics</span>
+        </button>
+        <div class="auth-divider"><span>or use PIN</span></div>
+        <input type="password" class="auth-input" id="loginPin" placeholder="Enter your PIN" inputmode="numeric" maxlength="8" autocomplete="off">
+        <button class="btn-auth-primary" onclick="authPinLogin()">Log In</button>
+        <button class="btn-auth-link" onclick="authShowReset()">Forgot PIN?</button>
+      </div>
+
+      <!-- Registration form (shown for new users) -->
+      <div id="authRegisterForm" class="auth-form">
+        <p class="auth-info">Create your secure account. Set a PIN and optionally enable biometric login (Face ID / Touch ID / fingerprint).</p>
+        <input type="password" class="auth-input" id="regPin" placeholder="Create a PIN (4-8 digits)" inputmode="numeric" maxlength="8" autocomplete="off">
+        <input type="password" class="auth-input" id="regPinConfirm" placeholder="Confirm your PIN" inputmode="numeric" maxlength="8" autocomplete="off">
+        <label class="auth-check">
+          <input type="checkbox" id="regBiometric" checked>
+          <span>Enable biometric login (Face ID / Touch ID)</span>
+        </label>
+        <button class="btn-auth-primary" onclick="authRegister()">Create Account</button>
+      </div>
+
+      <!-- Reset form (shown when user forgot PIN) -->
+      <div id="authResetForm" class="auth-form" style="display:none;">
+        <p class="auth-info" style="color:var(--accent-red);">⚠️ Resetting will erase all saved credentials. Your saved links and transactions will remain.</p>
+        <button class="btn-auth-primary" style="background:var(--accent-red);" onclick="authConfirmReset()">Reset & Create New Account</button>
+        <button class="btn-auth-link" onclick="authBackToLogin()">← Back to login</button>
+      </div>
+
+      <p class="auth-footnote">🔐 Your PIN and biometric credentials are stored securely on this device only. Nothing is sent to any server.</p>
+    </div>
+  </div>
+
+  <!-- ============================================================ -->
+  <!-- ================ APP CONTENT (gated by auth) =============== -->
+  <!-- ============================================================ -->
+  <div id="appContent" style="display:none;">
+
+    <!-- ===== HUB MODULE SWITCHER (top-level) ===== -->
+    <div class="hub-switcher" id="hubSwitcher">
+      <button class="hub-tab active" data-module="linkgen" onclick="switchHubModule('linkgen')">
+        <span class="hub-tab-icon">🔗</span>
+        <span class="hub-tab-label">Wallet Links</span>
+      </button>
+      <button class="hub-tab" data-module="tracker" onclick="switchHubModule('tracker')">
+        <span class="hub-tab-icon">🔍</span>
+        <span class="hub-tab-label">Tx Tracker</span>
+      </button>
+    </div>
+
+  <!-- ============================================================ -->
+  <!-- ============ MODULE 1: WALLET LINK GENERATOR =============== -->
+  <!-- ============================================================ -->
+  <div id="module-linkgen" class="hub-module active">
+
+  <!-- ==================== HERO ==================== -->
+  <section class="hero">
+    <div class="hero-badge">
+      <span class="pulse"></span>
+      Supports 15+ blockchains & payment apps
+    </div>
+    <h1>Universal Wallet Link Generator</h1>
+    <p>Create clickable crypto payment links that open any wallet app — pre-filled with address, amount, token, and message. Generate QR codes, batch links, Smart Links with forms, and embeddable pay buttons in seconds.</p>
+  </section>
+
+  <!-- ==================== STATS BAR ==================== -->
+  <div class="container">
+    <div class="stats-bar">
+      <div class="stat-item">
+        <div class="stat-value">15+</div>
+        <div class="stat-label">Blockchains</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-value">50+</div>
+        <div class="stat-label">Tokens</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-value">17</div>
+        <div class="stat-label">Field Types</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-value">∞</div>
+        <div class="stat-label">Links</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODE TABS ==================== -->
+  <div class="container">
+    <div class="mode-tabs">
+      <button class="mode-tab active" data-mode="single" onclick="switchMode('single')">
+        <span class="tab-icon">🔗</span> Single Link
+      </button>
+      <button class="mode-tab" data-mode="batch" onclick="switchMode('batch')">
+        <span class="tab-icon">📊</span> Batch Generator
+      </button>
+      <button class="mode-tab" data-mode="smart" onclick="switchMode('smart')">
+        <span class="tab-icon">🧠</span> Smart Links
+      </button>
+      <button class="mode-tab" data-mode="embed" onclick="switchMode('embed')">
+        <span class="tab-icon">🔘</span> Embed Button
+      </button>
+      <button class="mode-tab" data-mode="saved" onclick="switchMode('saved')">
+        <span class="tab-icon">💾</span> Saved Links
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== SINGLE LINK MODE ==================== -->
+  <div class="container">
+    <div id="mode-single" class="fade-in">
+      <div class="main-grid">
+
+        <!-- LEFT: Input Form -->
+        <div class="card">
+          <div class="card-title">⚙️ Payment Details</div>
+          <div class="card-subtitle">Fill in the details — your link updates in real-time</div>
+
+          <!-- Chain Selector -->
+          <div class="form-label">Select Blockchain / Wallet</div>
+          <div class="chain-pills" id="chainPills">
+            <!-- Populated by JS -->
+          </div>
+
+          <!-- Dynamic Form Fields -->
+          <div id="dynamicForm">
+            <!-- Populated by JS based on selected chain -->
+          </div>
+
+          <!-- Common Optional Fields -->
+          <div id="commonFields">
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Label <span class="label-hint">(optional)</span></label>
+                <input type="text" class="form-input" id="inputLabel" placeholder="e.g. My Store" oninput="generateLink()">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Message / Memo <span class="label-hint">(optional)</span></label>
+                <input type="text" class="form-input" id="inputMessage" placeholder="e.g. Order #12345" oninput="generateLink()">
+              </div>
+            </div>
+          </div>
+
+          <button class="btn btn-success btn-block btn-lg" onclick="saveCurrentLink()">
+            💾 Save This Link
+          </button>
+        </div>
+
+        <!-- RIGHT: Output / Preview -->
+        <div class="card">
+          <div class="card-title">📱 Generated Link & QR</div>
+          <div class="card-subtitle">Share this link anywhere — it opens the recipient's wallet app</div>
+
+          <!-- QR Code -->
+          <div class="qr-display" id="qrDisplay">
+            <div class="qr-placeholder">
+              <span class="qr-icon">🔳</span>
+              Your QR code will appear here<br>
+              <small>Fill in the payment details →</small>
+            </div>
+          </div>
+
+          <!-- Link Output -->
+          <div class="form-label">Payment Link</div>
+          <div class="output-link-box empty" id="outputLink">
+            Your generated wallet link will appear here…
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="btn-row">
+            <button class="btn btn-primary" onclick="copyLink()">
+              📋 Copy Link
+            </button>
+            <button class="btn btn-secondary" onclick="downloadQR()">
+              ⬇️ Download QR
+            </button>
+            <button class="btn btn-secondary" onclick="openLink()">
+              ↗️ Test Open
+            </button>
+            <button class="btn btn-ghost" onclick="shareLink()">
+              📤 Share
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== BATCH MODE ==================== -->
+    <div id="mode-batch" class="batch-section fade-in" style="display:none;">
+      <div class="card">
+        <div class="card-title">📊 Batch Link Generator</div>
+        <div class="card-subtitle">Paste a list of addresses + amounts to generate multiple links at once</div>
+
+        <div class="batch-input-area">
+          <div class="form-group">
+            <label class="form-label">Batch Chain</label>
+            <select class="form-select" id="batchChain" onchange="updateBatchPlaceholder()">
+              <!-- Populated by JS -->
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">
+              Input Data
+              <span class="label-hint">(one per line: address, amount, label)</span>
+            </label>
+            <textarea class="form-textarea" id="batchInput" rows="8"
+              placeholder="0x1234...abcd, 0.5, Alice&#10;0x5678...efgh, 1.0, Bob&#10;0x9abc...ijkl, 2.5, Charlie"
+              style="min-height:180px;"></textarea>
+          </div>
+
+          <div class="btn-row">
+            <button class="btn btn-primary" onclick="generateBatch()">⚡ Generate Links</button>
+            <button class="btn btn-secondary" onclick="exportBatchCSV()">📤 Export CSV</button>
+            <button class="btn btn-secondary" onclick="exportBatchJSON()">📤 Export JSON</button>
+            <button class="btn btn-ghost" onclick="clearBatch()">🗑️ Clear</button>
+          </div>
+        </div>
+
+        <div id="batchResults">
+          <div class="batch-empty">Generated links will appear here after you click "Generate Links"</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== EMBED MODE ==================== -->
+    <div id="mode-embed" class="batch-section fade-in" style="display:none;">
+      <div class="main-grid">
+        <div class="card">
+          <div class="card-title">🔘 Embeddable Pay Button</div>
+          <div class="card-subtitle">Generate an HTML button you can paste into any website or email</div>
+
+          <div class="form-group">
+            <label class="form-label">Button Text</label>
+            <input type="text" class="form-input" id="embedBtnText" value="Pay with Crypto" oninput="updateEmbed()">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Button Style</label>
+            <select class="form-select" id="embedBtnStyle" onchange="updateEmbed()">
+              <option value="gradient-orange">🟠 Gradient (Orange-Pink)</option>
+              <option value="gradient-blue">🔵 Gradient (Blue-Purple)</option>
+              <option value="gradient-green">🟢 Gradient (Green-Cyan)</option>
+              <option value="solid-dark">⚫ Solid Dark</option>
+              <option value="solid-light">⚪ Solid Light</option>
+              <option value="outline">⬜ Outline</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Link URL</label>
+            <input type="text" class="form-input" id="embedLink" placeholder="Paste a generated wallet link here…" oninput="updateEmbed()">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">
+              Show Icon
+              <span class="label-hint">(emoji before text)</span>
+            </label>
+            <select class="form-select" id="embedIcon" onchange="updateEmbed()">
+              <option value="🔗">🔗 Link</option>
+              <option value="💳">💳 Card</option>
+              <option value="⚡">⚡ Lightning</option>
+              <option value="🪙">🪙 Coin</option>
+              <option value="💎">💎 Diamond</option>
+              <option value="">None</option>
+            </select>
+          </div>
+
+          <div class="btn-row">
+            <button class="btn btn-primary" onclick="copyEmbedCode()">📋 Copy Embed Code</button>
+            <button class="btn btn-secondary" onclick="useLastGeneratedLink()">↩️ Use Last Generated Link</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">👀 Live Preview</div>
+          <div class="card-subtitle">This is how your button will look</div>
+
+          <div class="embed-preview" id="embedPreview">
+            <span style="color:var(--text-muted);">Fill in details →</span>
+          </div>
+
+          <div class="form-label">HTML Code</div>
+          <div class="embed-code-box" id="embedCodeBox">
+            &lt;!-- Your embed code will appear here --&gt;
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== SAVED MODE ==================== -->
+    <div id="mode-saved" class="batch-section fade-in" style="display:none;">
+      <div class="card">
+        <div class="card-title">💾 Saved Links</div>
+        <div class="card-subtitle">Links you've saved are stored locally in your browser</div>
+
+        <div class="btn-row" style="margin-bottom:24px;">
+          <button class="btn btn-secondary" onclick="exportAllSavedJSON()">📤 Export All (JSON)</button>
+          <button class="btn btn-ghost" onclick="clearAllSaved()">🗑️ Clear All</button>
+        </div>
+
+        <div id="savedList" class="saved-list">
+          <div class="batch-empty">No saved links yet. Generate a link and click "Save This Link" to store it here.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== SMART LINKS MODE ==================== -->
+    <div id="mode-smart" class="fade-in" style="display:none;">
+
+      <!-- Smart Links sub-tabs -->
+      <div class="smart-subtabs">
+        <div class="smart-subtab active" id="smartTab-build" onclick="smartSubTab('build')">🏗️ Form Builder</div>
+        <div class="smart-subtab" id="smartTab-inbox" onclick="smartSubTab('inbox')">📥 Submissions Inbox</div>
+      </div>
+
+      <!-- BUILD TAB -->
+      <div id="smart-build">
+        <div class="smart-grid">
+
+          <!-- LEFT: Builder -->
+          <div class="builder-panel">
+            <div class="card-title">🧠 Smart Link Builder</div>
+            <div class="card-subtitle">Configure what info the receiver must submit before paying. The link opens a custom landing page that collects their data and sends it to you.</div>
+
+            <!-- Step 1: Payment Details -->
+            <div class="builder-section">
+              <div class="builder-section-title">💳 Step 1 — Payment Details</div>
+              <div class="smart-pay-config">
+                <div class="form-group">
+                  <label class="form-label">Blockchain / Wallet</label>
+                  <select class="form-select" id="smartChain" onchange="onSmartChainChange()">
+                    <!-- Populated by JS -->
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Recipient Address</label>
+                  <input type="text" class="form-input" id="smartAddress" placeholder="0x... or wallet address" spellcheck="false" oninput="updateSmartPreview()">
+                </div>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label class="form-label">Token</label>
+                    <select class="form-select" id="smartToken" onchange="updateSmartPreview()">
+                      <!-- Populated by JS -->
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">Amount <span class="label-hint">(blank = flexible)</span></label>
+                    <input type="text" class="form-input" id="smartAmount" placeholder="e.g. 1.5" inputmode="decimal" oninput="updateSmartPreview()">
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Message / Memo <span class="label-hint">(optional)</span></label>
+                  <input type="text" class="form-input" id="smartMessage" placeholder="e.g. Order #12345" oninput="updateSmartPreview()">
+                </div>
+              </div>
+            </div>
+
+            <!-- Step 2: Form Fields -->
+            <div class="builder-section">
+              <div class="builder-section-title">📋 Step 2 — Add Required Fields</div>
+              <p style="color:var(--text-secondary);font-size:13px;margin-bottom:14px;">Click a field type to add it. The receiver will see these fields and must fill them in before paying.</p>
+              <div class="field-palette" id="fieldPalette">
+                <!-- Populated by JS -->
+              </div>
+
+              <div class="form-label" style="margin-top:16px;">Configured Fields</div>
+              <div class="field-list" id="fieldList">
+                <div class="empty-state" id="emptyFields">
+                  <div class="icon">📋</div>
+                  No fields yet. Add fields above to collect receiver information.
+                </div>
+              </div>
+            </div>
+
+            <!-- Step 3: Branding -->
+            <div class="builder-section">
+              <div class="builder-section-title">🎨 Step 3 — Branding & Appearance</div>
+              <div class="branding-row">
+                <div class="form-group">
+                  <label class="form-label">Page Title</label>
+                  <input type="text" class="form-input" id="smartTitle" value="Payment Request" oninput="updateSmartPreview()">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Submit Button Text</label>
+                  <input type="text" class="form-input" id="smartSubmitText" value="Submit & Proceed to Payment" oninput="updateSmartPreview()">
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Description</label>
+                <input type="text" class="form-input" id="smartDesc" placeholder="e.g. Please complete this form to process your payment." oninput="updateSmartPreview()">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Logo URL <span class="label-hint">(optional)</span></label>
+                <input type="text" class="form-input" id="smartLogo" placeholder="https://example.com/logo.png" oninput="updateSmartPreview()">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Accent Color</label>
+                <div class="accent-picker" id="accentPicker">
+                  <!-- Populated by JS -->
+                </div>
+              </div>
+            </div>
+
+            <!-- Step 4: Data Delivery -->
+            <div class="builder-section">
+              <div class="builder-section-title">📬 Step 4 — How You Receive the Data</div>
+              <div class="delivery-info">
+                <strong>Option A — Web3Forms (free, recommended):</strong> Go to <a href="https://web3forms.com" target="_blank">web3forms.com</a>, enter your email, and get a free access key (250 submissions/month, no credit card). Paste it below — submissions are emailed to you instantly.<br>
+                <strong>Option B — Webhook:</strong> Enter a webhook URL (e.g. <a href="https://zapier.com" target="_blank">Zapier</a>, <a href="https://discord.com" target="_blank">Discord</a> webhook) to receive submissions as JSON.<br>
+                <strong>Option C — Inbox:</strong> All submissions are also saved locally. View them in the "Submissions Inbox" tab above (same browser only). Works even with no external service configured!
+              </div>
+              <div class="branding-row">
+                <div class="form-group">
+                  <label class="form-label">Web3Forms Access Key <span class="label-hint">(free — web3forms.com)</span></label>
+                  <input type="text" class="form-input" id="smartWeb3forms" placeholder="a1b2c3d4-e5f6-..." oninput="updateSmartPreview()" spellcheck="false">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Webhook URL <span class="label-hint">(optional)</span></label>
+                  <input type="text" class="form-input" id="smartWebhook" placeholder="https://hooks..." oninput="updateSmartPreview()" spellcheck="false">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- RIGHT: Live Preview & Output -->
+          <div class="smart-output">
+            <div class="smart-preview-card">
+              <div class="smart-preview-title">👁️ Live Preview & Generated Link</div>
+              <div class="card-subtitle" style="margin-bottom:16px;">This is what the receiver will see when they open your smart link.</div>
+
+              <!-- Mini preview of the landing page -->
+              <div class="mini-preview" id="smartMiniPreview">
+                <div class="mini-preview-title">Payment Request</div>
+                <div class="mini-preview-desc">Please complete this form to process your payment.</div>
+                <div class="mini-field">
+                  <div class="mini-field-label">Full Legal Name <span class="req">*</span></div>
+                  <div class="mini-field-input">Enter your full legal name…</div>
+                </div>
+              </div>
+
+              <!-- QR Code -->
+              <div class="form-label">Smart Link QR</div>
+              <div class="smart-preview-qr" id="smartQrBox">
+                <span style="color:#999;font-size:13px;">QR appears here →</span>
+              </div>
+
+              <!-- Smart link output -->
+              <div class="form-label">Smart Link (share this with receivers)</div>
+              <div class="smart-preview-link-box" id="smartLinkOutput">Fill in the builder to generate your smart link…</div>
+
+              <!-- Action buttons -->
+              <div class="btn-row">
+                <button class="btn btn-primary" onclick="copySmartLink()">📋 Copy Link</button>
+                <button class="btn btn-success" onclick="openSmartLink()">↗️ Test Open</button>
+                <button class="btn btn-secondary" onclick="downloadSmartQR()">⬇️ Download QR</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- INBOX TAB -->
+      <div id="smart-inbox" style="display:none;">
+        <div class="submissions-dashboard">
+          <div class="card-title">📥 Submissions Inbox</div>
+          <div class="card-subtitle">All form submissions from your smart links are stored locally in this browser. Use the export buttons to save them permanently.</div>
+
+          <div class="btn-row" style="margin:20px 0;">
+            <button class="btn btn-secondary" onclick="exportSubmissionsCSV()">📤 Export CSV</button>
+            <button class="btn btn-secondary" onclick="exportSubmissionsJSON()">📤 Export JSON</button>
+            <button class="btn btn-ghost" onclick="clearSubmissions()">🗑️ Clear All</button>
+          </div>
+
+          <div id="submissionsList">
+            <div class="empty-state">
+              <div class="icon">📭</div>
+              No submissions yet. When someone fills out your smart link form, their data will appear here.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SUPPORTED CHAINS ==================== -->
+  <div class="container">
+    <div class="chains-strip">
+      <div class="chain-badge">🔷 Ethereum</div>
+      <div class="chain-badge">🟪 Polygon</div>
+      <div class="chain-badge">🟡 BNB Chain</div>
+      <div class="chain-badge">🟦 Arbitrum</div>
+      <div class="chain-badge">🔵 Optimism</div>
+      <div class="chain-badge">🔷 Base</div>
+      <div class="chain-badge">🔻 Avalanche</div>
+      <div class="chain-badge">⚪ Solana</div>
+      <div class="chain-badge">₿ Bitcoin</div>
+      <div class="chain-badge">💎 TON</div>
+      <div class="chain-badge">🔻 Tron</div>
+      <div class="chain-badge">Ł Litecoin</div>
+      <div class="chain-badge">💚 Venmo</div>
+      <div class="chain-badge">💵 Cash App</div>
+      <div class="chain-badge">💳 PayPal</div>
+    </div>
+  </div>
+
+  <!-- ==================== FEATURES ==================== -->
+  <section class="features-section">
+    <div class="container">
+      <div class="section-heading">
+        <h2>Powerful Features</h2>
+        <p>Everything you need to accept crypto payments via shareable links & track transactions</p>
+      </div>
+
+      <div class="features-grid">
+        <div class="feature-card">
+          <div class="feature-icon" style="background:rgba(157,107,255,0.15);">🧠</div>
+          <h3>Smart Links with Forms</h3>
+          <p>Build custom landing pages that require receivers to submit their info (legal name, mobile, email, custom fields) before paying. Get submissions via Web3Forms email, webhooks, or the built-in inbox.</p>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-icon" style="background:rgba(79,140,255,0.15);">🔗</div>
+          <h3>Deep-Link Standards</h3>
+          <p>Uses official specs: EIP-681 (Ethereum), Solana Pay, BIP-21 (Bitcoin), TON deep links & TronLink protocols. Maximum wallet compatibility.</p>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-icon" style="background:rgba(46,230,166,0.15);">🔳</div>
+          <h3>Instant QR Codes</h3>
+          <p>Every link generates a scannable QR code automatically. Download as PNG for receipts, invoices, or printed materials.</p>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-icon" style="background:rgba(255,157,61,0.15);">🔍</div>
+          <h3>Live Transaction Tracking</h3>
+          <p>Generate tracking links that show live transaction progress — pending, confirming, deposited — with revolving progress indicators and multi-source blockchain verification.</p>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-icon" style="background:rgba(255,210,61,0.15);">📄</div>
+          <h3>Indisputable Proof Export</h3>
+          <p>Export timestamped, print-ready proof documents (PDF) with full audit logs, wallet addresses, block numbers, and verification sources. Hard to dispute.</p>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-icon" style="background:rgba(61,214,255,0.15);">📊</div>
+          <h3>Batch Generation</h3>
+          <p>Paste a list of addresses and amounts to generate dozens of payment links at once. Export to CSV or JSON for spreadsheets.</p>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-icon" style="background:rgba(255,92,168,0.15);">🔘</div>
+          <h3>Embeddable Buttons</h3>
+          <p>Generate styled "Pay with Crypto" HTML buttons you can paste into websites, emails, or newsletters. 6 style presets.</p>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-icon" style="background:rgba(46,230,166,0.15);">🔐</div>
+          <h3>Biometric Security</h3>
+          <p>Face ID, Touch ID, or fingerprint unlock with PIN fallback. All credentials stored locally on your device — nothing sent to any server.</p>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-icon" style="background:rgba(255,210,61,0.15);">📱</div>
+          <h3>Installable PWA</h3>
+          <p>Add to Home Screen on any device. Works offline, standalone, with push notifications for transaction status changes.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== FOOTER ==================== -->
+  <footer class="footer">
+    <p><strong>ChainLink Hub</strong> — Wallet Link Generator & Transaction Tracker</p>
+    <p class="footer-disclaimer">
+      ⚠️ Always verify wallet addresses before sharing payment links. Crypto transactions are irreversible.
+      The link generator follows official specs (EIP-681, Solana Pay, BIP-21, TON & TronLink docs)
+      but does not process or store any transactions. The tracker reads live data from public RPC nodes.
+    </p>
+    <p style="margin-top:16px;">
+      Specs: <a href="https://eips.ethereum.org/EIPS/eip-681" target="_blank">EIP-681</a> ·
+      <a href="https://docs.solanapay.com/spec" target="_blank">Solana Pay</a> ·
+      <a href="https://docs.ton.org/ecosystem/wallet-apps/deep-links" target="_blank">TON</a> ·
+      <a href="https://docs.tronlink.org/mobile/deeplink" target="_blank">TronLink</a>
+    </p>
+  </footer>
+
+  </div><!-- /module-linkgen -->
+
+  <!-- ============================================================ -->
+  <!-- ============ MODULE 2: TRANSACTION TRACKER ================= -->
+  <!-- ============================================================ -->
+  <div id="module-tracker" class="hub-module tracker-module">
+    <div class="app-shell">
+      <!-- Top Bar -->
+      <div class="top-bar">
+        <div class="logo">
+          <div class="logo-icon">🔗</div>
+          <span class="logo-text">ChainTrack</span>
+        </div>
+        <div class="top-bar-actions">
+          <button class="icon-btn" id="themeToggle" title="Toggle theme">☀️</button>
+        </div>
+      </div>
+
+      <!-- Install Banner -->
+      <div class="install-banner" id="installBanner">
+        <span class="install-text">📱 Install ChainLink Hub to your home screen for quick access</span>
+        <button class="install-btn" id="installBtn">Install</button>
+        <button class="install-btn" id="installDismiss" style="background:transparent;color:white">✕</button>
+      </div>
+
+      <!-- ===== VIEW: Generate ===== -->
+      <div class="view active" id="view-generate">
+        <h2 class="section-title">Create Tracking Link</h2>
+        <p class="section-sub">Enter your transaction details and generate a shareable link with QR code that shows live progress.</p>
+
+        <div class="card">
+          <div class="form-group">
+            <label>Select Blockchain</label>
+            <div class="blockchain-grid" id="genBlockchain"></div>
+          </div>
+          <div class="form-group">
+            <label>Transaction Hash / TXID <span class="required">*</span></label>
+            <input type="text" id="genTxHash" placeholder="0x... or full transaction hash" spellcheck="false" />
+          </div>
+          <div class="form-group">
+            <label>Amount (optional)</label>
+            <input type="text" id="genAmount" placeholder="e.g. 0.5" spellcheck="false" />
+            <div class="hint">Auto-fetched from blockchain if blank.</div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Your Wallet (From)</label>
+              <input type="text" id="genFrom" placeholder="0xYourWallet..." spellcheck="false" />
+            </div>
+            <div class="form-group">
+              <label>Their Wallet (To)</label>
+              <input type="text" id="genTo" placeholder="0xTheirWallet..." spellcheck="false" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Note / Memo (optional)</label>
+            <input type="text" id="genNote" placeholder="e.g. Payment for order #1234" spellcheck="false" />
+          </div>
+          <button class="btn btn-primary" id="genBtn">🔗 Generate Tracking Link</button>
+
+          <div class="link-result" id="genResult">
+            <div class="link-label">✅ Your tracking link is ready!</div>
+            <div class="link-box">
+              <div class="link-url" id="genResultUrl"></div>
+              <button class="copy-btn" id="genCopy">📋 Copy</button>
+            </div>
+            <div class="action-row">
+              <a class="action-btn" id="genOpenLink" target="_blank">👁️ Open</a>
+              <button class="action-btn" id="genShare">📤 Share</button>
+            </div>
+          </div>
+
+          <div class="qr-container hidden" id="genQrWrap" style="margin-top:16px">
+            <div id="genQr"></div>
+            <div class="qr-label">Scan to open tracking page</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">⚙️ Status Types You Can Determine</div>
+          <p style="color:var(--text-secondary);font-size:14px;line-height:1.9">
+            <strong style="color:var(--accent-yellow)">⏳ Pending</strong> — In the mempool, waiting to be mined/validated.<br>
+            <strong style="color:var(--accent-blue)">🔄 Confirming</strong> — Mined, accumulating network confirmations.<br>
+            <strong style="color:var(--accent-green)">✅ Deposited</strong> — Fully confirmed, funds final & irreversible.<br>
+            <strong style="color:var(--accent-red)">❌ Failed</strong> — Reverted; recipient did NOT receive funds.
+          </p>
+        </div>
+      </div>
+
+      <!-- ===== VIEW: Track ===== -->
+      <div class="view" id="view-track">
+        <h2 class="section-title">Track Transaction</h2>
+        <p class="section-sub">Enter a transaction hash to see live status, wallets, and proof.</p>
+
+        <div class="card" style="margin-bottom:16px">
+          <div class="form-group">
+            <label>Select Blockchain</label>
+            <div class="blockchain-grid" id="trackBlockchain"></div>
+          </div>
+          <div class="form-group">
+            <label>Transaction Hash / TXID <span class="required">*</span></label>
+            <input type="text" id="trackTxHash" placeholder="0x..." spellcheck="false" />
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label>Amount</label><input type="text" id="trackAmount" placeholder="optional" spellcheck="false" /></div>
+            <div class="form-group"><label>From</label><input type="text" id="trackFrom" placeholder="optional" spellcheck="false" /></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label>To</label><input type="text" id="trackTo" placeholder="optional" spellcheck="false" /></div>
+            <div class="form-group"><label>Note</label><input type="text" id="trackNote" placeholder="optional" spellcheck="false" /></div>
+          </div>
+          <button class="btn btn-primary" id="trackBtn">🔍 Track Transaction</button>
+        </div>
+
+        <!-- Loading -->
+        <div class="card" id="trackLoading" style="text-align:center;padding:40px">
+          <div style="font-size:40px;margin-bottom:16px;display:inline-block;animation:rotate-ring 1.5s linear infinite">🔄</div>
+          <p style="color:var(--text-secondary)">Fetching from blockchain...</p>
+        </div>
+
+        <!-- Error -->
+        <div class="card error-state hidden" id="trackError">
+          <div class="error-icon">⚠️</div>
+          <div class="error-title">Could not load transaction</div>
+          <p class="error-msg" id="trackErrorMsg"></p>
+          <button class="btn btn-secondary" style="max-width:200px;margin:0 auto" onclick="location.reload()">↻ Retry</button>
+        </div>
+
+        <!-- Track Content -->
+        <div class="card hidden" id="trackContent">
+          <div class="verified-badge hidden" id="trackVerified">✓ Verified via <span id="trackVerifiedSources">1 source</span></div>
+          <div style="text-align:center;margin-bottom:8px">
+            <span class="tx-status-badge" id="trackStatusBadge"><span class="status-dot"></span><span id="trackStatusText">Pending</span></span>
+          </div>
+
+          <div class="progress-ring-container">
+            <div class="progress-ring pending" id="trackProgressRing">
+              <svg viewBox="0 0 160 160">
+                <circle class="ring-bg" cx="80" cy="80" r="68" />
+                <circle class="ring-dashed" cx="80" cy="80" r="74" id="trackDashedRing" />
+                <circle class="ring-progress" cx="80" cy="80" r="68" stroke-dasharray="427" stroke-dashoffset="427" id="trackRingProgress" />
+              </svg>
+              <div class="ring-center">
+                <div class="ring-percent" id="trackRingPercent">0%</div>
+                <div class="ring-label" id="trackRingLabel">Pending</div>
+              </div>
+            </div>
+          </div>
+
+          <p style="text-align:center;color:var(--text-secondary);font-size:14px;margin-bottom:6px" id="trackStatusMsg">Loading...</p>
+          <p style="text-align:center;color:var(--accent-blue);font-size:12px;margin-bottom:20px" id="trackEta"></p>
+
+          <div class="wallet-flow">
+            <div class="wallet-box from">
+              <div class="wallet-label">From</div><div class="wallet-icon">📤</div>
+              <div class="wallet-role">Sender</div>
+              <div class="wallet-address" id="trackFromAddr">—</div>
+              <a class="explorer-link" id="trackFromLink" style="display:none" target="_blank">View →</a>
+            </div>
+            <div class="wallet-arrow">➜</div>
+            <div class="wallet-box to">
+              <div class="wallet-label">To</div><div class="wallet-icon">📥</div>
+              <div class="wallet-role">Receiver</div>
+              <div class="wallet-address" id="trackToAddr">—</div>
+              <a class="explorer-link" id="trackToLink" style="display:none" target="_blank">View →</a>
+            </div>
+          </div>
+
+          <div class="tx-details">
+            <div class="tx-detail-row"><span class="detail-label">💰 Amount</span><span class="detail-value amount" id="trackAmountVal">—</span></div>
+            <div class="usd-value" id="trackUsdVal" style="text-align:right"></div>
+            <div class="tx-detail-row"><span class="detail-label">🧾 TX Hash</span><span class="detail-value highlight" id="trackTxHashVal">—</span></div>
+            <div class="tx-detail-row"><span class="detail-label">⛓️ Network</span><span class="detail-value" id="trackNetworkVal">—</span></div>
+            <div class="tx-detail-row"><span class="detail-label">📦 Block</span><span class="detail-value" id="trackBlockVal">Not mined</span></div>
+            <div class="tx-detail-row hidden" id="trackGasRow"><span class="detail-label">⛽ Gas Used</span><span class="detail-value" id="trackGasVal">—</span></div>
+            <div class="tx-detail-row hidden" id="trackGasPriceRow"><span class="detail-label">⛽ Gas Price</span><span class="detail-value" id="trackGasPriceVal">—</span></div>
+            <div class="tx-detail-row hidden" id="trackTxFeeRow"><span class="detail-label">💵 TX Fee</span><span class="detail-value" id="trackTxFeeVal">—</span></div>
+            <div class="tx-detail-row hidden" id="trackFeeRow"><span class="detail-label">💵 Fee</span><span class="detail-value" id="trackFeeVal">—</span></div>
+            <div class="tx-detail-row hidden" id="trackNonceRow"><span class="detail-label">🔢 Nonce</span><span class="detail-value" id="trackNonceVal">—</span></div>
+            <div class="tx-detail-row hidden" id="trackNoteRow"><span class="detail-label">📝 Note</span><span class="detail-value" id="trackNoteVal">—</span></div>
+          </div>
+
+          <div class="confirmations-bar">
+            <div class="conf-label"><span>Confirmations</span><span id="trackConfText">0 / 0</span></div>
+            <div class="conf-track"><div class="conf-fill" id="trackConfFill"></div></div>
+          </div>
+
+          <div class="tx-timeline" id="trackTimeline"></div>
+
+          <div class="audit-log hidden" id="trackAudit">
+            <h3 style="font-size:15px;margin-bottom:10px">📋 Audit Log</h3>
+            <div id="trackAuditLog"></div>
+          </div>
+
+          <div style="text-align:center;margin-top:16px">
+            <a class="explorer-link" id="trackExplorerLink" target="_blank">🔍 View on <span id="trackExplorerName">Explorer</span> →</a>
+          </div>
+
+          <div class="action-row">
+            <button class="action-btn" onclick="exportProof()">📄 Export PDF</button>
+            <button class="action-btn" onclick="copyProof()">📋 Copy Proof</button>
+            <button class="action-btn" onclick="shareProof()">📤 Share</button>
+          </div>
+        </div>
+
+        <div style="text-align:center;color:var(--text-muted);font-size:12px;margin-top:12px" id="trackRefreshInd">
+          🔄 Auto-refresh every 15s • Last: <span id="trackLastUpdate">—</span>
+        </div>
+      </div>
+
+      <!-- ===== VIEW: History ===== -->
+      <div class="view" id="view-history">
+        <h2 class="section-title">My Transactions</h2>
+        <p class="section-sub">Saved transactions — works offline. Tap to re-track.</p>
+        <div class="card"><div class="tx-list" id="txList"></div></div>
+      </div>
+
+      <!-- ===== VIEW: Addresses ===== -->
+      <div class="view" id="view-addresses">
+        <h2 class="section-title">Address Book</h2>
+        <p class="section-sub">Save frequently used wallet addresses with labels.</p>
+        <div class="card">
+          <div class="form-row">
+            <div class="form-group"><label>Label</label><input type="text" id="addrLabel" placeholder="e.g. My Wallet" /></div>
+            <div class="form-group"><label>Address</label><input type="text" id="addrAddress" placeholder="0x..." spellcheck="false" /></div>
+          </div>
+          <button class="btn btn-primary" onclick="saveAddress()">➕ Add Address</button>
+        </div>
+        <div class="card"><div class="tx-list" id="addrList"></div></div>
+      </div>
+
+      <!-- ===== VIEW: Settings ===== -->
+      <div class="view" id="view-settings">
+        <h2 class="section-title">Settings</h2>
+        <p class="section-sub">Customize ChainTrack and manage your data.</p>
+        <div class="card">
+          <div class="card-title">Appearance</div>
+          <div class="action-row">
+            <button class="action-btn" id="settingsTheme">🎨 Toggle Theme</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">Notifications</div>
+          <p class="card-desc">Get notified when a tracked transaction changes status.</p>
+          <div class="action-row">
+            <button class="action-btn" id="settingsNotif">🔔 Enable Notifications</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">Data Management</div>
+          <div class="action-row">
+            <button class="action-btn" id="settingsExport">📤 Export Data (JSON)</button>
+            <button class="action-btn" id="settingsClearData" style="border-color:var(--accent-red);color:var(--accent-red)">🗑️ Clear All Data</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">About ChainTrack</div>
+          <p style="color:var(--text-secondary);font-size:14px;line-height:1.7">
+            ChainTrack is a free, open-source PWA for generating, sharing, and verifying blockchain transactions. It reads live data from public RPC nodes — no API keys, no backend, no signup. Your data stays on your device.<br><br>
+            <strong>Supported chains:</strong> Ethereum, Bitcoin, Solana, Polygon, BNB Smart Chain, Arbitrum.<br>
+            <strong>Features:</strong> Live status, multi-source verification, QR codes, proof export (PDF), audit log, USD values, address book, offline history, installable PWA.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav">
+      <button class="nav-item active" data-view="generate"><span class="nav-icon">🔗</span>Generate</button>
+      <button class="nav-item" data-view="track"><span class="nav-icon">🔍</span>Track</button>
+      <button class="nav-item" data-view="history"><span class="nav-icon">📋</span>History</button>
+      <button class="nav-item" data-view="addresses"><span class="nav-icon">📇</span>Addresses</button>
+      <button class="nav-item" data-view="settings"><span class="nav-icon">⚙️</span>Settings</button>
+    </nav>
+  </div><!-- /module-tracker -->
+
+  <!-- Toast notification -->
+  <div class="toast" id="toast"></div>
+
+  <!-- Floating logout button (shown when logged in) -->
+  <button class="logout-fab" id="logoutFab" onclick="authLogout()" title="Log out">
+    <span>🔐</span>
+  </button>
+
+  </div><!-- /appContent -->
+
+  <!-- ============================================================ -->
+  <!-- ==================== JAVASCRIPT ============================= -->
+  <!-- ============================================================ -->
+  <!-- Auth (biometric + PIN) — gates the entire app -->
+  <script src="js/auth.js"></script>
+  <!-- Tracker blockchain API layer + pure-JS QR generator (namespaced as ChainTrackQR) -->
+  <script src="js/api.js"></script>
+  <script src="js/qr.js"></script>
+  <!-- Wallet Link Generator logic -->
+  <script src="js/linkgen.js"></script>
+  <!-- Transaction Tracker logic -->
+  <script src="js/tracker.js"></script>
+  <!-- Hub shell: module switching, shared init, deep-link routing -->
+  <script src="js/hub.js"></script>
+</body>
+</html>
