@@ -927,3 +927,125 @@
   }
 
 }
+
+/* ============================================================
+   TRACKING LINKS DASHBOARD (tracking.js)
+   ============================================================ */
+#view-tracking .clh-empty {
+  text-align: center; padding: 50px 20px; color: var(--text-secondary);
+}
+#view-tracking .clh-empty-icon { font-size: 48px; margin-bottom: 14px; }
+#view-tracking .clh-empty-title { font-size: 18px; font-weight: 700; color: var(--text-primary); margin-bottom: 8px; }
+#view-tracking .clh-empty p { font-size: 14px; max-width: 360px; margin: 0 auto; }
+
+.clh-stats { display: flex; gap: 12px; margin-bottom: 22px; }
+.clh-stat { flex: 1; background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 16px 12px; text-align: center; }
+.clh-stat-v { font-size: 26px; font-weight: 800; color: var(--accent-blue); }
+.clh-stat-l { font-size: 11px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; margin-top: 4px; }
+
+.clh-actions { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+
+.clh-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-card); }
+.clh-table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 640px; }
+.clh-table thead { background: rgba(79,140,255,0.06); }
+.clh-table th { text-align: left; padding: 13px 14px; color: var(--text-secondary); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+.clh-table td { padding: 13px 14px; border-top: 1px solid var(--border); vertical-align: middle; }
+.clh-table tbody tr:hover { background: rgba(79,140,255,0.04); }
+.clh-cell-label { font-weight: 600; color: var(--text-primary); }
+.clh-cell-sub { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+.clh-sym { color: var(--text-muted); font-size: 11px; }
+.clh-dim { color: var(--text-muted); }
+.clh-cell-time { font-size: 12px; color: var(--text-secondary); }
+
+.clh-status-select {
+  background: var(--bg-input); border: 1px solid var(--border); border-radius: 8px;
+  padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer; outline: none;
+  font-family: inherit;
+}
+.clh-status-select:focus { border-color: var(--accent-blue); }
+
+.clh-cell-actions { white-space: nowrap; }
+.clh-mini-btn {
+  background: var(--bg-input); border: 1px solid var(--border); border-radius: 8px;
+  padding: 6px 9px; cursor: pointer; font-size: 14px; margin-right: 4px; transition: all 0.15s;
+}
+.clh-mini-btn:hover { border-color: var(--accent-blue); background: rgba(79,140,255,0.1); }
+.clh-mini-btn.clh-danger:hover { border-color: var(--accent-red); background: rgba(239,68,68,0.1); }
+
+/* ---------- Modals ---------- */
+.tracking-modal-backdrop {
+  position: fixed; inset: 0; background: rgba(5,8,16,0.75); backdrop-filter: blur(4px);
+  display: none; align-items: center; justify-content: center; z-index: 9999; padding: 20px;
+}
+.tracking-modal-backdrop.visible { display: flex; }
+.tracking-modal {
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: 20px;
+  max-width: 480px; width: 100%; max-height: 90vh; overflow-y: auto; padding: 28px 26px;
+  box-shadow: 0 24px 70px rgba(0,0,0,0.6); animation: clhModalIn 0.25s ease;
+}
+@keyframes clhModalIn { from { opacity: 0; transform: translateY(20px) scale(0.97); } to { opacity: 1; transform: none; } }
+.tracking-modal h2 { font-size: 20px; margin-bottom: 6px; }
+.tracking-modal .modal-sub { color: var(--text-secondary); font-size: 13px; margin-bottom: 20px; }
+.tracking-modal .modal-close {
+  position: absolute; top: 16px; right: 18px; background: none; border: none; color: var(--text-muted);
+  font-size: 24px; cursor: pointer; line-height: 1;
+}
+.tracking-modal .modal-close:hover { color: var(--text-primary); }
+.clh-field { margin-bottom: 14px; }
+.clh-field label { display: block; font-size: 13px; color: var(--text-secondary); margin-bottom: 5px; font-weight: 500; }
+.clh-field input, .clh-field select, .clh-field textarea {
+  width: 100%; background: var(--bg-input); border: 1px solid var(--border); border-radius: 10px;
+  padding: 11px 14px; color: var(--text-primary); font-size: 14px; font-family: inherit; outline: none;
+}
+.clh-field input:focus, .clh-field select:focus { border-color: var(--accent-blue); }
+.clh-field .hint { font-size: 11px; color: var(--text-muted); margin-top: 3px; }
+.clh-row { display: flex; gap: 12px; }
+.clh-row .clh-field { flex: 1; }
+.clh-btn-row { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+.clh-modal-actions { display: flex; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+
+/* Result modal */
+.tk-result-url-box {
+  background: var(--bg-input); border: 1px solid var(--border); border-radius: 10px;
+  padding: 12px 14px; font-family: 'JetBrains Mono', monospace; font-size: 12px;
+  color: var(--accent-blue); word-break: break-all; margin: 14px 0;
+}
+.tk-result-qr { text-align: center; margin: 14px 0; background: white; border-radius: 12px; padding: 12px; display: inline-block; }
+.tk-result-qr img, .tk-result-qr canvas { display: block; margin: 0 auto; }
+
+/* Detail modal */
+.clh-hist-item { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.clh-hist-item:last-child { border-bottom: none; }
+.clh-hist-dot { font-size: 18px; flex-shrink: 0; }
+.clh-hist-status { font-size: 14px; font-weight: 600; color: var(--text-primary); }
+.clh-hist-note { font-weight: 400; color: var(--text-secondary); }
+.clh-hist-time { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+.clh-empty-mini { color: var(--text-muted); font-size: 13px; text-align: center; padding: 18px; }
+
+.clh-views-count { font-size: 13px; font-weight: 700; color: var(--accent-blue); margin-bottom: 10px; }
+.clh-view-item { display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 12px; }
+.clh-view-item:last-child { border-bottom: none; }
+.clh-view-time { color: var(--text-primary); flex-shrink: 0; }
+.clh-view-ip { color: var(--text-secondary); font-family: 'JetBrains Mono', monospace; }
+.clh-view-ua { color: var(--text-muted); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clh-views-more { text-align: center; color: var(--text-muted); font-size: 12px; padding: 8px; }
+
+.tk-detail-section { margin-top: 22px; }
+.tk-detail-section h3 { font-size: 15px; margin-bottom: 10px; color: var(--text-primary); }
+
+.clh-pin-error { color: var(--accent-red); font-size: 13px; margin-top: 8px; min-height: 18px; }
+
+/* "Create tracking link" button on Track view */
+.create-tracking-from-tx {
+  display: block; width: 100%; margin-top: 14px; padding: 13px;
+  background: linear-gradient(135deg, rgba(79,140,255,0.15), rgba(157,107,255,0.15));
+  border: 1px dashed rgba(79,140,255,0.5); border-radius: 12px;
+  color: var(--accent-blue); font-size: 14px; font-weight: 600; cursor: pointer; text-align: center;
+  transition: all 0.2s; font-family: inherit;
+}
+.create-tracking-from-tx:hover { background: linear-gradient(135deg, rgba(79,140,255,0.25), rgba(157,107,255,0.25)); border-style: solid; }
+
+@media (max-width: 600px) {
+  .clh-stats { flex-direction: column; }
+  .clh-row { flex-direction: column; gap: 0; }
+}
