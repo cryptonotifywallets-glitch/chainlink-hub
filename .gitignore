@@ -1,20 +1,20 @@
-# Dependencies
-backend/node_modules/
-
-# SQLite database (runtime data — not for version control)
-backend/data.db
-backend/data.db-wal
-backend/data.db-shm
-
-# Environment variables
-backend/.env
-
-# Logs
-*.log
-
-# OS files
+# OS
 .DS_Store
 Thumbs.db
 
-# Backup files
-*.bak
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Dependencies (none, but keep for future)
+node_modules/
+
+# Build/output
+dist/
+build/
+
+# Screenshots / temp
+.screenshots/
+*.log

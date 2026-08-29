@@ -87,9 +87,6 @@
     window.scrollTo(0, 0);
     if (view === 'history') renderHistory();
     if (view === 'addresses') renderAddressBook();
-    if (view === 'tracking' && window.Tracking && typeof window.Tracking.loadDashboard === 'function') {
-      try { window.Tracking.loadDashboard(); } catch (e) { console.warn('Tracking loadDashboard failed', e); }
-    }
   }
   window.chaintrackSwitchView = switchView;
 

@@ -198,7 +198,7 @@
         <!-- RIGHT: Output / Preview -->
         <div class="card">
           <div class="card-title">📱 Generated Link & QR</div>
-          <div class="card-subtitle">Share this link anywhere — it opens the recipient's wallet app</div>
+          <div class="card-subtitle">Share this link anywhere — it opens a payment page that launches the receiver's wallet. Works in email, SMS, chat & social media.</div>
 
           <!-- QR Code -->
           <div class="qr-display" id="qrDisplay">
@@ -210,9 +210,16 @@
           </div>
 
           <!-- Link Output -->
-          <div class="form-label">Payment Link</div>
+          <div class="form-label">Shareable Payment Link</div>
           <div class="output-link-box empty" id="outputLink">
             Your generated wallet link will appear here…
+          </div>
+
+          <!-- Raw deep-link expander (advanced) -->
+          <div id="rawLinkRow" style="display:none;margin-top:10px;">
+            <button id="rawLinkToggleBtn" class="btn btn-ghost" style="width:100%;font-size:12px;padding:8px;" onclick="toggleRawLink()">Show raw wallet link</button>
+            <div id="rawLinkBox" class="output-link-box" style="display:none;margin-top:8px;font-size:11px;word-break:break-all;background:var(--bg-input);"></div>
+            <button class="btn btn-ghost" style="width:100%;font-size:12px;padding:6px;margin-top:6px;display:none;" id="rawCopyBtn" onclick="copyRawLink()">📋 Copy raw link</button>
           </div>
 
           <!-- Action Buttons -->
@@ -839,7 +846,6 @@
             <button class="action-btn" onclick="copyProof()">📋 Copy Proof</button>
             <button class="action-btn" onclick="shareProof()">📤 Share</button>
           </div>
-          <button class="create-tracking-from-tx" onclick="Tracking.createFromCurrentTx()">📍 Create Shareable Tracking Link for this Transaction</button>
         </div>
 
         <div style="text-align:center;color:var(--text-muted);font-size:12px;margin-top:12px" id="trackRefreshInd">
@@ -868,38 +874,7 @@
         <div class="card"><div class="tx-list" id="addrList"></div></div>
       </div>
 
-      <!-- ===== VIEW: Tracking Links ===== -->
-      <div class="view" id="view-tracking">
-        <h2 class="section-title">Tracking Links</h2>
-        <p class="section-sub">Create shareable tracking links. See who opened them and control the transaction outcome status in real time.</p>
-        <div class="card">
-          <div id="trackingDashboardList">
-            <div class="clh-empty">
-              <div class="clh-empty-icon">📍</div>
-              <div class="clh-empty-title">Loading…</div>
-              <p>Fetching your tracking links.</p>
-            </div>
-          </div>
-        </div>
-        <div class="card">
-          <div class="card-title">⚙️ How it works</div>
-          <p style="color:var(--text-secondary);font-size:14px;line-height:1.8">
-            <strong>1.</strong> Generate a tracking link from a transaction or from scratch.<br>
-            <strong>2.</strong> Share the link (or QR) with anyone — they open a public page, no login needed.<br>
-            <strong>3.</strong> You see every open (view count + time + IP) in this dashboard.<br>
-            <strong>4.</strong> You control the outcome: <strong style="color:var(--accent-yellow)">Pending</strong> → <strong style="color:var(--accent-blue)">Confirming</strong> → <strong style="color:#9d6bff">Processing</strong> → <strong style="color:var(--accent-green)">Successful</strong> or <strong style="color:var(--accent-red)">Failed</strong>.<br>
-            <strong>5.</strong> The recipient’s page auto-updates live every 8 seconds.<br>
-            <strong>6.</strong> Optionally add a PIN or an expiry date for extra control.
-          </p>
-          <div class="action-row" style="margin-top:16px">
-            <button class="action-btn" onclick="Tracking.openLoginModal()">🔑 Log In to Backend</button>
-            <button class="action-btn" onclick="Tracking.openChangePinModal()">🔐 Change PIN</button>
-            <button class="action-btn" onclick="Tracking.logoutTracking()">🔒 Log Out</button>
-          </div>
-        </div>
-      </div>
-
-<!-- ===== VIEW: Settings ===== -->
+      <!-- ===== VIEW: Settings ===== -->
       <div class="view" id="view-settings">
         <h2 class="section-title">Settings</h2>
         <p class="section-sub">Customize ChainTrack and manage your data.</p>
@@ -938,143 +913,13 @@
     <nav class="bottom-nav">
       <button class="nav-item active" data-view="generate"><span class="nav-icon">🔗</span>Generate</button>
       <button class="nav-item" data-view="track"><span class="nav-icon">🔍</span>Track</button>
-      <button class="nav-item" data-view="tracking"><span class="nav-icon">📍</span>Links</button>
       <button class="nav-item" data-view="history"><span class="nav-icon">📋</span>History</button>
       <button class="nav-item" data-view="addresses"><span class="nav-icon">📇</span>Addresses</button>
       <button class="nav-item" data-view="settings"><span class="nav-icon">⚙️</span>Settings</button>
     </nav>
   </div><!-- /module-tracker -->
 
-  <!-- ============================================================ -->
-  <!-- ============ TRACKING FEATURE MODALS ======================== -->
-  <!-- ============================================================ -->
-
-  <!-- Login Modal -->
-  <div class="tracking-modal-backdrop" id="trackingLoginModal">
-    <div class="tracking-modal" style="position:relative;max-width:380px">
-      <button class="modal-close" onclick="Tracking.closeLoginModal()">&times;</button>
-      <h2>🔑 Tracking Backend Login</h2>
-      <p class="modal-sub">Enter your PIN to manage tracking links. Default PIN: <code>1234</code> (change it after first login).</p>
-      <div class="clh-field">
-        <label>PIN</label>
-        <input type="password" id="tkLoginPin" inputmode="numeric" maxlength="8" placeholder="••••" autocomplete="off" onkeydown="if(event.key==='Enter')Tracking.doLogin()">
-        <div class="clh-pin-error" id="tkLoginError"></div>
-      </div>
-      <button class="btn btn-primary" id="tkLoginBtn" style="width:100%" onclick="Tracking.doLogin()">🔑 Log In</button>
-    </div>
-  </div>
-
-  <!-- Generate Modal -->
-  <div class="tracking-modal-backdrop" id="trackingGenModal">
-    <div class="tracking-modal" style="position:relative">
-      <button class="modal-close" onclick="Tracking.closeGenModal && Tracking.closeGenModal()">&times;</button>
-      <h2>🔗 Generate Tracking Link</h2>
-      <p class="modal-sub">Create a shareable link that shows live transaction progress to anyone you send it to.</p>
-      <div class="clh-field">
-        <label>Label <span style="color:var(--text-muted)">(optional)</span></label>
-        <input type="text" id="tkLabel" placeholder="e.g. Payment for Order #1234">
-      </div>
-      <div class="clh-row">
-        <div class="clh-field"><label>Amount</label><input type="text" id="tkAmount" placeholder="e.g. 0.5" inputmode="decimal"></div>
-        <div class="clh-field"><label>Symbol</label><input type="text" id="tkSymbol" placeholder="ETH"></div>
-      </div>
-      <div class="clh-field">
-        <label>Network / Blockchain</label>
-        <select id="tkNetwork"></select>
-      </div>
-      <div class="clh-row">
-        <div class="clh-field"><label>From (Sender)</label><input type="text" id="tkFrom" placeholder="0x..." spellcheck="false"></div>
-        <div class="clh-field"><label>To (Receiver)</label><input type="text" id="tkTo" placeholder="0x..." spellcheck="false"></div>
-      </div>
-      <div class="clh-field">
-        <label>Transaction Hash / TXID</label>
-        <input type="text" id="tkTxHash" placeholder="0x..." spellcheck="false">
-      </div>
-      <div class="clh-field">
-        <label>Explorer Link <span style="color:var(--text-muted)">(optional)</span></label>
-        <input type="text" id="tkExplorer" placeholder="https://etherscan.io/tx/..." spellcheck="false">
-      </div>
-      <div class="clh-field">
-        <label>Memo / Note <span style="color:var(--text-muted)">(optional)</span></label>
-        <input type="text" id="tkMemo" placeholder="e.g. Payment for services">
-      </div>
-      <div class="clh-field">
-        <label>Initial Status</label>
-        <select id="tkStatus">
-          <option value="pending">⏳ Pending</option>
-          <option value="confirming">🔄 Confirming</option>
-          <option value="processing">⚙️ Processing</option>
-          <option value="failed">❌ Failed</option>
-          <option value="successful">✅ Successful</option>
-        </select>
-      </div>
-      <div class="clh-row">
-        <div class="clh-field">
-          <label>PIN Protection <span style="color:var(--text-muted)">(optional)</span></label>
-          <input type="text" id="tkPin" inputmode="numeric" maxlength="8" placeholder="leave blank for none">
-        </div>
-        <div class="clh-field">
-          <label>Expiry Date <span style="color:var(--text-muted)">(optional)</span></label>
-          <input type="datetime-local" id="tkExpiry">
-        </div>
-      </div>
-      <button class="btn btn-primary" id="tkCreateBtn" style="width:100%;margin-top:18px" onclick="Tracking.createTracking()">🔗 Generate Tracking Link</button>
-    </div>
-  </div>
-
-  <!-- Result Modal -->
-  <div class="tracking-modal-backdrop" id="trackingResultModal">
-    <div class="tracking-modal" style="position:relative;max-width:440px;text-align:center">
-      <button class="modal-close" onclick="Tracking.closeResultModal()">&times;</button>
-      <h2>✅ Tracking Link Ready!</h2>
-      <p class="modal-sub">Share this link — the recipient will see live progress without logging in.</p>
-      <div class="tk-result-qr" id="tkResultQr"></div>
-      <input type="text" id="tkResultUrl" class="tk-result-url-box" readonly>
-      <div class="clh-modal-actions" style="justify-content:center">
-        <button class="btn btn-primary" id="tkResultCopy" onclick="Tracking.copyResultUrl()">📋 Copy</button>
-        <button class="btn btn-secondary" onclick="Tracking.openResultUrl()">↗️ Open</button>
-        <button class="btn btn-secondary" onclick="Tracking.closeResultModal()">Done</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Detail Modal -->
-  <div class="tracking-modal-backdrop" id="trackingDetailModal">
-    <div class="tracking-modal" style="position:relative;max-width:520px">
-      <button class="modal-close" onclick="Tracking.closeDetailModal()">&times;</button>
-      <h2 id="tkDetailTitle">Tracking Details</h2>
-      <div style="margin:6px 0 14px"><strong id="tkDetailStatus" style="font-size:16px"></strong></div>
-      <div class="clh-field">
-        <label>Public Link</label>
-        <input type="text" id="tkDetailUrl" class="tk-result-url-box" readonly>
-      </div>
-      <button class="btn btn-secondary" style="width:100%" onclick="Tracking.copyDetailUrl()">📋 Copy Link</button>
-      <div class="tk-detail-section">
-        <h3>📋 Status History</h3>
-        <div id="tkDetailHistory"></div>
-      </div>
-      <div class="tk-detail-section">
-        <h3>👁️ Views / Opens</h3>
-        <div id="tkDetailViews"></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Change PIN Modal -->
-  <div class="tracking-modal-backdrop" id="trackingPinModal">
-    <div class="tracking-modal" style="position:relative;max-width:380px">
-      <button class="modal-close" onclick="Tracking.closePinModal()">&times;</button>
-      <h2>🔐 Change PIN</h2>
-      <p class="modal-sub">Set a new PIN for the tracking backend.</p>
-      <div class="clh-field"><label>Current PIN</label><input type="password" id="tkCurPin" inputmode="numeric" maxlength="8" autocomplete="off"></div>
-      <div class="clh-field"><label>New PIN (4-8 digits)</label><input type="password" id="tkNewPin" inputmode="numeric" maxlength="8" autocomplete="off"></div>
-      <div class="clh-field"><label>Confirm New PIN</label><input type="password" id="tkNewPin2" inputmode="numeric" maxlength="8" autocomplete="off"></div>
-      <div class="clh-pin-error" id="tkPinError"></div>
-      <button class="btn btn-primary" id="tkPinSaveBtn" style="width:100%;margin-top:14px" onclick="Tracking.doChangePin()">💾 Save</button>
-    </div>
-  </div>
-
-<!-- Toast notification -->
+  <!-- Toast notification -->
   <div class="toast" id="toast"></div>
 
   <!-- Floating logout button (shown when logged in) -->
@@ -1097,8 +942,6 @@
   <!-- Transaction Tracker logic -->
   <script src="js/tracker.js"></script>
   <!-- Hub shell: module switching, shared init, deep-link routing -->
-  <!-- Tracking links module -->
-  <script src="js/tracking.js"></script>
   <script src="js/hub.js"></script>
 </body>
 </html>

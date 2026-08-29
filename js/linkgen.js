@@ -180,7 +180,8 @@ const CHAINS = {
    ---------------------------------------------------------- */
 let currentChain = 'ethereum';
 let currentToken = null;   // selected token object
-let lastGeneratedLink = '';
+let lastGeneratedLink = '';   // the clickable shareable receiver URL
+let lastRawDeepLink = '';     // the raw deep-link URI (ethereum:, solana:, etc.)
 let qrInstance = null;
 
 /* ----------------------------------------------------------
@@ -576,26 +577,145 @@ function uuidv4() {
 /* ----------------------------------------------------------
    OUTPUT & QR
    ---------------------------------------------------------- */
+
+/* ---- Build a receiver.html-compatible payment config from the
+   currently selected chain/token and form inputs (Single Link mode).
+   This lets us wrap ANY raw deep link (ethereum:, solana:, bitcoin:,
+   ton://, tronlinkoutside://, venmo://) into a clickable https://
+   receiver.html#... URL that works everywhere — email, SMS, chat,
+   social media — with no pre-tracking step required. ---- */
+function buildPaymentConfigFromCurrent(chainId, address, amount, label, message) {
+  const chain = CHAINS[chainId];
+  const token = currentToken || chain.tokens[0];
+  let tokenObj = null;
+
+  if (chain.type === 'evm') {
+    if (token && token.address) {
+      tokenObj = { address: token.address, decimals: token.decimals, symbol: token.symbol };
+    }
+  } else if (chain.type === 'solana') {
+    if (token && token.mint) {
+      tokenObj = { address: token.mint, decimals: token.decimals, symbol: token.symbol };
+    }
+  } else if (chain.type === 'ton') {
+    if (token && token.jetton) {
+      tokenObj = { address: token.jetton, decimals: token.decimals, symbol: token.symbol };
+    }
+  } else if (chain.type === 'tron') {
+    if (token && token.contract) {
+      tokenObj = { address: token.contract, decimals: token.decimals, symbol: token.symbol };
+    }
+  }
+
+  const payment = {
+    scheme: chain.scheme,
+    chainId: chain.chainId,
+    chainName: chain.name,
+    chainEmoji: chain.emoji,
+    address: address,
+    amount: amount,
+    message: message || '',
+    label: label || '',
+    native: chain.native,
+    nativeDecimals: chain.nativeDecimals,
+    tokenSymbol: token ? token.symbol : chain.native,
+    token: tokenObj,
+    // For non-EVM chains that use mint/jetton/contract instead of `address`
+    tokenMint: (chain.type === 'solana' && token && token.mint) ? token.mint : null,
+    tokenJetton: (chain.type === 'ton' && token && token.jetton) ? token.jetton : null,
+    tokenContract: (chain.type === 'tron' && token && token.contract) ? token.contract : null,
+  };
+
+  // Payment apps (Venmo/CashApp/PayPal) use the handle as the "address"
+  // and receiver.html handles them via their scheme-specific branches.
+  if (chain.type === 'venmo') { payment.scheme = 'venmo'; }
+  if (chain.type === 'cashapp') { payment.scheme = 'cashapp'; }
+  if (chain.type === 'paypal') { payment.scheme = 'paypal'; }
+
+  const branding = {
+    title: label ? (label + ' — Payment') : (chain.name + ' Payment Request'),
+    description: 'Scan the QR code or tap the button to pay with your wallet.',
+    submitButtonText: 'Proceed to Payment',
+    logoUrl: '',
+    accentColor: chain.color,
+    formTitle: 'Your Information',
+  };
+
+  return {
+    id: 'sl_' + Date.now(),
+    version: 1,
+    createdAt: new Date().toISOString(),
+    payment,
+    branding,
+    fields: [],            // No form fields in Single/Batch mode → immediate payment
+    delivery: { web3formsKey: '', webhookUrl: '' },
+  };
+}
+
+/* ---- Encode a config object into a receiver.html#... shareable URL ---- */
+function encodeReceiverUrl(config) {
+  const json = JSON.stringify(config);
+  const b64 = btoa(unescape(encodeURIComponent(json)))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const baseUrl = window.location.href.replace(/\/(index\.html)?(#.*)?$/, '/');
+  return `${baseUrl}receiver.html#${b64}`;
+}
+
+/* ---- Convert a raw deep link + context into a clickable receiver URL ---- */
+function wrapDeepLinkAsSmartLink(chainId, address, amount, label, message) {
+  try {
+    const config = buildPaymentConfigFromCurrent(chainId, address, amount, label, message);
+    return encodeReceiverUrl(config);
+  } catch (e) {
+    console.error('wrapDeepLinkAsSmartLink failed:', e);
+    return null;
+  }
+}
+
 function setOutput(link, isEmpty) {
   const outBox = document.getElementById('outputLink');
   const qrDiv = document.getElementById('qrDisplay');
-  lastGeneratedLink = link;
 
   if (isEmpty || !link) {
+    lastGeneratedLink = '';
+    lastRawDeepLink = '';
     outBox.textContent = 'Your generated wallet link will appear here…';
     outBox.classList.add('empty');
     qrDiv.innerHTML = `<div class="qr-placeholder"><span class="qr-icon">🔳</span>Your QR code will appear here<br><small>Fill in the payment details →</small></div>`;
+    const rawToggle = document.getElementById('rawLinkRow');
+    if (rawToggle) rawToggle.style.display = 'none';
     return;
   }
 
-  outBox.textContent = link;
+  // Keep the raw deep link for the "advanced" expander
+  lastRawDeepLink = link;
+
+  // Determine whether this is already a real https:// URL (Cash App / PayPal)
+  // — those are clickable everywhere on their own, so use them directly.
+  // Everything else (ethereum:, solana:, bitcoin:, ton://, tronlinkoutside://,
+  // venmo://, litecoin:) gets wrapped into a receiver.html#... URL.
+  let shareableLink = link;
+  if (!/^https?:\/\//i.test(link)) {
+    const wrapped = wrapDeepLinkAsSmartLink(
+      currentChain,
+      document.getElementById('inputAddress')?.value.trim() || '',
+      document.getElementById('inputAmount')?.value.trim() || '',
+      document.getElementById('inputLabel')?.value.trim() || '',
+      document.getElementById('inputMessage')?.value.trim() || ''
+    );
+    if (wrapped) shareableLink = wrapped;
+  }
+
+  lastGeneratedLink = shareableLink;
+
+  outBox.textContent = shareableLink;
   outBox.classList.remove('empty');
 
-  // Generate QR
+  // Generate QR from the SHAREABLE link (so scanning also opens receiver page)
   qrDiv.innerHTML = '';
   try {
     qrInstance = new QRCode(qrDiv, {
-      text: link,
+      text: shareableLink,
       width: 240,
       height: 240,
       colorDark: '#0a0e1a',
@@ -604,6 +724,18 @@ function setOutput(link, isEmpty) {
     });
   } catch (e) {
     qrDiv.innerHTML = '<div class="qr-placeholder">QR generation error</div>';
+  }
+
+  // Show the raw deep link expander if it differs from the shareable link
+  const rawToggle = document.getElementById('rawLinkRow');
+  if (rawToggle) {
+    if (lastRawDeepLink && lastRawDeepLink !== shareableLink) {
+      rawToggle.style.display = '';
+      const rawBox = document.getElementById('rawLinkBox');
+      if (rawBox) rawBox.textContent = lastRawDeepLink;
+    } else {
+      rawToggle.style.display = 'none';
+    }
   }
 }
 
@@ -641,6 +773,25 @@ function downloadQR() {
 function openLink() {
   if (!lastGeneratedLink) { showToast('No link to open', true); return; }
   window.open(lastGeneratedLink, '_blank');
+}
+
+/* ---- Raw deep-link expander (advanced users) ---- */
+function toggleRawLink() {
+  const box = document.getElementById('rawLinkBox');
+  const btn = document.getElementById('rawLinkToggleBtn');
+  if (!box) return;
+  const isShown = box.style.display !== 'none';
+  box.style.display = isShown ? 'none' : 'block';
+  if (btn) btn.textContent = isShown ? 'Show raw wallet link' : 'Hide raw wallet link';
+}
+
+function copyRawLink() {
+  if (!lastRawDeepLink) { showToast('No raw link available', true); return; }
+  navigator.clipboard.writeText(lastRawDeepLink).then(() => {
+    showToast('✅ Raw wallet link copied!');
+  }).catch(() => {
+    showToast('Failed to copy', true);
+  });
 }
 
 function shareLink() {
@@ -763,7 +914,17 @@ function generateBatch() {
       case 'paypal': link = genPayPal(address, amount, label); break;
     }
 
-    batchResults.push({ chain: chain.name, address, amount, label, link });
+    // Wrap raw deep links into clickable receiver.html URLs (unless already https://)
+    let shareable = link;
+    if (link && !/^https?:\/\//i.test(link)) {
+      const savedToken = currentToken;
+      currentToken = chain.tokens[0];
+      const wrapped = wrapDeepLinkAsSmartLink(chainId, address, amount, label, '');
+      currentToken = savedToken;
+      if (wrapped) shareable = wrapped;
+    }
+
+    batchResults.push({ chain: chain.name, address, amount, label, link: shareable, rawLink: link });
 
     currentChain = savedChain;
     currentToken = savedToken;
@@ -931,7 +1092,8 @@ function saveCurrentLink() {
     address,
     amount,
     label,
-    link: lastGeneratedLink,
+    link: lastGeneratedLink,        // clickable shareable receiver URL
+    rawLink: lastRawDeepLink || '', // raw deep link (for advanced users)
     date: new Date().toISOString(),
   });
   localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
@@ -1255,7 +1417,6 @@ function buildSmartConfig() {
   };
 
   const delivery = {
-    web3formsKey: document.getElementById('smartWeb3forms').value.trim(),
     web3formsKey: document.getElementById('smartWeb3forms').value.trim(),
     webhookUrl: document.getElementById('smartWebhook').value.trim(),
   };

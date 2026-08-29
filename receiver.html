@@ -443,6 +443,13 @@
         return `bitcoin:${addr}${params.length ? '?' + params.join('&') : ''}`;
       }
 
+      if (scheme === 'litecoin') {
+        if (amount) params.push(`amount=${amount}`);
+        if (label) params.push(`label=${encodeURIComponent(label)}`);
+        if (message) params.push(`message=${encodeURIComponent(message)}`);
+        return `litecoin:${addr}${params.length ? '?' + params.join('&') : ''}`;
+      }
+
       if (scheme === 'ton') {
         let url = `ton://transfer/${addr}`;
         if (amount) params.push(`amount=${toAtomic(amount, 9)}`);
